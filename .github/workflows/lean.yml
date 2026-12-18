@@ -1,0 +1,38 @@
+name: OPAC-034 Lean check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install the Lean toolchain manager
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+            | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Download prebuilt Mathlib
+        run: lake exe cache get Mathlib.Tactic Mathlib.Order.Extension.Linear
+
+      - name: Build
+        run: lake build
+
+      - name: Check no sorry/admit/native_decide
+        run: |
+          if grep -rnE '\b(sorry|admit|native_decide)\b' --include='*.lean' . --exclude-dir=.lake; then
+            echo "Found sorry/admit/native_decide" >&2
+            exit 1
+          fi
+
+      - name: Axiom check
+        run: |
+          lake env lean AxiomCheck.lean | tee axiom-check.txt
+          grep -F "'Banff.banff_eq_banff'' depends on axioms: [propext, Classical.choice, Quot.sound]" axiom-check.txt
+          grep -F "'Banff.banff_subset_classP' depends on axioms: [propext, Classical.choice, Quot.sound]" axiom-check.txt
