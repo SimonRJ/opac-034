@@ -19,7 +19,19 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
       - name: Download prebuilt Mathlib
-        run: lake exe cache get Mathlib.Tactic Mathlib.Order.Extension.Linear
+        # GitHub-hosted runners sometimes time out fetching dependencies, so
+        # retry up to 3 times, clearing half-finished package clones between tries.
+        run: |
+          for attempt in 1 2 3; do
+            if lake exe cache get Mathlib.Tactic Mathlib.Order.Extension.Linear; then
+              exit 0
+            fi
+            echo "Download attempt $attempt failed; retrying in 30s" >&2
+            rm -rf .lake/packages
+            sleep 30
+          done
+          echo "Download failed after 3 attempts" >&2
+          exit 1
 
       - name: Build
         run: lake build
